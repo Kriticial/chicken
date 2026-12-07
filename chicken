@@ -1,5 +1,5 @@
 -- ============================================================================
--- CHICKEN WING BURGER HUB  |  V-1.0.4
+-- CHICKEN WING BURGER HUB  |  V-1.0.5
 -- PART 1 OF 4: Core Config, Persistence, Tooltip/Info Engine & Password Gate
 -- ============================================================================
 
@@ -57,7 +57,7 @@ end
 -- Constants & Config
 local CFG = {
 	HUB_NAME = "Chicken Wing Burger Hub",
-	CURRENT_VERSION = "V-1.0.4",
+	CURRENT_VERSION = "V-1.0.5",
 	SIDEBAR_WIDTH = 152,
 	TAB_HEIGHT = 34,
 	TAB_GAP = 6,
@@ -135,10 +135,23 @@ local CFG = {
 -- Changelog History (with dates)
 local CHANGELOG = {
 	{
-		version = "V-1.0.4",
-		date = "11/28/26",
+		version = "V-1.0.5",
+		date = "12/07/26",
 		tag = "NEW",
 		tagColor = Color3.fromRGB(52, 222, 134),
+		notes = {
+			"Added per-zone line colors with 5 swatches (Purple, Green, Red, Blue, Yellow) and a quick Arm/Off toggle switch next to Armed on each saved Zone card",
+			"Added 'Remove Stacked Borders' under Settings > Visuals & Performance to hide outer shadows, bloom layers, and the outer border frame",
+			"Added event-driven Auto-Decline for 'Watch an Ad' prompts ('No Thanks') with full listener cleanup on unload",
+			"Fixed Zone POS walks stopping early on exit, added 2D edge tolerance with clockwise corner sorting, and rebuilt Floor (In) & Floor (Any) triggers using downward raycasts",
+			"Fixed dynamic GuiInset on recorded clicks & Auto Join, non-blocking Auto Join taps, Alt-Tab resize lockups, POS walk timeouts, stale deleted-profile links, paused held-key flushes, live theme pill syncing, and password-gate drag leaks"
+		}
+	},
+	{
+		version = "V-1.0.4",
+		date = "11/28/26",
+		tag = "PREV",
+		tagColor = Color3.fromRGB(132, 94, 247),
 		notes = {
 			"Added live draft Zone corner preview visuals (beacons + connecting lines) before saving, and toggle-to-grey on C1-C4 buttons to remove and reset corners",
 			"Upgraded Macro POS Walk layers to sequential 'Walking' and 'Stopped Walking' actions (just like key DOWN/UP) running in exact top-to-bottom order",
