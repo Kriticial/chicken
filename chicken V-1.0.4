@@ -1,12 +1,11 @@
 -- ============================================================================
--- CHICKEN WING BURGER HUB  |  V-1.0.5
+-- CHICKEN WING BURGER HUB  |  V-1.0.4
 -- PART 1 OF 4: Core Config, Persistence, Tooltip/Info Engine & Password Gate
 -- ============================================================================
 
 local S = {
 	Players = game:GetService("Players"),
 	UIS = game:GetService("UserInputService"),
-	GuiService = game:GetService("GuiService"),
 	Path = game:GetService("PathfindingService"),
 	Http = game:GetService("HttpService"),
 	Tween = game:GetService("TweenService"),
@@ -57,7 +56,7 @@ end
 -- Constants & Config
 local CFG = {
 	HUB_NAME = "Chicken Wing Burger Hub",
-	CURRENT_VERSION = "V-1.0.5",
+	CURRENT_VERSION = "V-1.0.4",
 	SIDEBAR_WIDTH = 152,
 	TAB_HEIGHT = 34,
 	TAB_GAP = 6,
@@ -79,13 +78,6 @@ local CFG = {
 	QUICK_PRESETS = {
 		"#845EF7", "#0A0B0F", "#F2F4F8", "#1B2B4B",
 		"#0F3D2E", "#4A151B", "#381E5C", "#EAB308"
-	},
-	ZONE_LINE_COLORS = {
-		{ name = "Purple", hex = "#845EF7", color = Color3.fromRGB(132, 94, 247) },
-		{ name = "Green",  hex = "#34DE86", color = Color3.fromRGB(52, 222, 134) },
-		{ name = "Red",    hex = "#EB4458", color = Color3.fromRGB(235, 68, 88) },
-		{ name = "Blue",   hex = "#3B82F6", color = Color3.fromRGB(59, 130, 246) },
-		{ name = "Yellow", hex = "#EAB308", color = Color3.fromRGB(234, 179, 8) }
 	},
 	POS_METHODS = { "WASD Keys", "OS Keys", "Natural Move", "Natural MoveTo", "Velocity Assist" },
 	POS_METHOD_DESC = {
@@ -135,23 +127,10 @@ local CFG = {
 -- Changelog History (with dates)
 local CHANGELOG = {
 	{
-		version = "V-1.0.5",
-		date = "12/07/26",
-		tag = "NEW",
-		tagColor = Color3.fromRGB(52, 222, 134),
-		notes = {
-			"Added per-zone line colors with 5 swatches (Purple, Green, Red, Blue, Yellow) and a quick Arm/Off toggle switch next to Armed on each saved Zone card",
-			"Added 'Remove Stacked Borders' under Settings > Visuals & Performance to hide outer shadows, bloom layers, and the outer border frame",
-			"Added event-driven Auto-Decline for 'Watch an Ad' prompts ('No Thanks') with full listener cleanup on unload",
-			"Fixed Zone POS walks stopping early on exit, added 2D edge tolerance with clockwise corner sorting, and rebuilt Floor (In) & Floor (Any) triggers using downward raycasts",
-			"Fixed dynamic GuiInset on recorded clicks & Auto Join, non-blocking Auto Join taps, Alt-Tab resize lockups, POS walk timeouts, stale deleted-profile links, paused held-key flushes, live theme pill syncing, and password-gate drag leaks"
-		}
-	},
-	{
 		version = "V-1.0.4",
 		date = "11/28/26",
-		tag = "PREV",
-		tagColor = Color3.fromRGB(132, 94, 247),
+		tag = "NEW",
+		tagColor = Color3.fromRGB(52, 222, 134),
 		notes = {
 			"Added live draft Zone corner preview visuals (beacons + connecting lines) before saving, and toggle-to-grey on C1-C4 buttons to remove and reset corners",
 			"Upgraded Macro POS Walk layers to sequential 'Walking' and 'Stopped Walking' actions (just like key DOWN/UP) running in exact top-to-bottom order",
@@ -223,7 +202,6 @@ local settings = {
 	fpsOptimized = false,
 	glowingBorder = true,
 	uiBloom = true,
-	removeStackedBorders = false,
 	-- Notification Categories
 	macroNotifications = false,
 	posNotifications = true,
@@ -250,7 +228,6 @@ local state = {
 	hasShownMinNotify = false,
 	activeTab = "main",
 	isResizing = false,
-	activeResize = nil,
 	activeToast = nil,
 	tooltipToken = 0,
 	bindingTarget = nil,
@@ -299,11 +276,7 @@ local state = {
 	autoJoinCache = {},
 	autoJoinCacheBuilt = false,
 	autoJoinSeenAt = 0,
-	autoJoinCooldownUntil = 0,
-	-- Auto-Decline Ad Prompt Runtime State (Event-Driven Cache)
-	adDeclineCache = {},
-	adDeclineCacheBuilt = false,
-	adDeclineCooldownUntil = 0
+	autoJoinCooldownUntil = 0
 }
 
 -- Dynamic Full-GUI Theme Palette
@@ -411,22 +384,6 @@ function F.colorToHex(c)
 		math.clamp(math.floor(c.G * 255 + 0.5), 0, 255),
 		math.clamp(math.floor(c.B * 255 + 0.5), 0, 255)
 	)
-end
-
-function F.getZoneLineColor3(hexStr)
-	if type(hexStr) == "string" then
-		local up = string.upper(hexStr)
-		for _, entry in ipairs(CFG.ZONE_LINE_COLORS) do
-			if entry.hex == up then
-				return entry.color, entry.hex
-			end
-		end
-		local parsed, norm = F.parseHexColor(hexStr)
-		if parsed then
-			return parsed, norm
-		end
-	end
-	return CFG.ZONE_LINE_COLORS[1].color, CFG.ZONE_LINE_COLORS[1].hex
 end
 
 function F.computePaletteFromHex(hexStr, preserveHue)
@@ -548,7 +505,6 @@ function F.saveSettingsToDisk()
 			fpsOptimized = settings.fpsOptimized,
 			glowingBorder = settings.glowingBorder,
 			uiBloom = settings.uiBloom,
-			removeStackedBorders = settings.removeStackedBorders,
 			macroNotifications = settings.macroNotifications,
 			posNotifications = settings.posNotifications,
 			zoneNotifications = settings.zoneNotifications,
@@ -595,7 +551,6 @@ function F.loadSettingsFromDisk()
 		if type(decoded.fpsOptimized) == "boolean" then settings.fpsOptimized = decoded.fpsOptimized end
 		if type(decoded.glowingBorder) == "boolean" then settings.glowingBorder = decoded.glowingBorder end
 		if type(decoded.uiBloom) == "boolean" then settings.uiBloom = decoded.uiBloom end
-		if type(decoded.removeStackedBorders) == "boolean" then settings.removeStackedBorders = decoded.removeStackedBorders end
 		if type(decoded.macroNotifications) == "boolean" then settings.macroNotifications = decoded.macroNotifications end
 		if type(decoded.posNotifications) == "boolean" then settings.posNotifications = decoded.posNotifications end
 		if type(decoded.zoneNotifications) == "boolean" then settings.zoneNotifications = decoded.zoneNotifications end
@@ -768,15 +723,13 @@ function F.saveZonesToDisk()
 			local c = z.corners[i]
 			cs[i] = { x = c.X, y = c.Y, z = c.Z }
 		end
-		local _, normHex = F.getZoneLineColor3(z.lineColor)
 		out[#out + 1] = {
 			id = z.id, name = z.name, corners = cs,
 			macroName = z.macroName, posName = z.posName,
 			triggerMode = z.triggerMode or "enter",
 			allowFinish = (z.allowFinish == true),
 			armed = (z.armed == true),
-			showVisual = (z.showVisual ~= false),
-			lineColor = normHex
+			showVisual = (z.showVisual ~= false)
 		}
 	end
 	pcall(function() writefile(CFG.ZONES_FILE, S.Http:JSONEncode(out)) end)
@@ -799,7 +752,6 @@ function F.loadZonesFromDisk()
 					end
 				end
 				if valid then
-					local _, normHex = F.getZoneLineColor3(z.lineColor)
 					state.zones[#state.zones + 1] = {
 						id = z.id or ("z_" .. tostring(math.random(10000, 99999))),
 						name = tostring(z.name or ("Zone #" .. (#state.zones + 1))),
@@ -808,8 +760,7 @@ function F.loadZonesFromDisk()
 						allowFinish = (z.allowFinish == true),
 						armed = (z.armed == true),
 						showVisual = (z.showVisual ~= false),
-						lineColor = normHex,
-						active = false, baseline = nil, floorBaseline = nil
+						active = false, baseline = nil
 					}
 				end
 			end
@@ -936,16 +887,9 @@ function F.attachSpringPress(btn)
 	end)
 end
 
-function F.makeDraggable(dragHandle, targetFrame, customConns)
+function F.makeDraggable(dragHandle, targetFrame)
 	local dragging, dragStart, startPos
-	local function track(c)
-		if customConns then
-			customConns[#customConns + 1] = c
-		end
-		return F.addConn(c)
-	end
-
-	track(dragHandle.InputBegan:Connect(function(input)
+	F.addConn(dragHandle.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			if state.isResizing or state.draggingSV or state.draggingHue then return end
 			if settings.windowResizeUnlocked then
@@ -959,7 +903,7 @@ function F.makeDraggable(dragHandle, targetFrame, customConns)
 			startPos = targetFrame.Position
 		end
 	end))
-	track(S.UIS.InputChanged:Connect(function(input)
+	F.addConn(S.UIS.InputChanged:Connect(function(input)
 		if dragging and not state.isResizing and input.UserInputType == Enum.UserInputType.MouseMovement then
 			local delta = input.Position - dragStart
 			targetFrame.Position = UDim2.new(
@@ -968,10 +912,10 @@ function F.makeDraggable(dragHandle, targetFrame, customConns)
 			)
 		end
 	end))
-	track(S.UIS.InputEnded:Connect(function(input)
+	F.addConn(S.UIS.InputEnded:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
 	end))
-	track(S.UIS.WindowFocusReleased:Connect(function() dragging = false end))
+	F.addConn(S.UIS.WindowFocusReleased:Connect(function() dragging = false end))
 end
 
 function F.makePillButton(parent, text, pos, size, bgColor, noSpring)
@@ -1210,15 +1154,6 @@ function F.attachDelayedTooltip(target, textOrFn, delaySec)
 end
 
 function F.showPasswordGate(onUnlock)
-	local gateConns = {}
-	local function cleanupGateConns()
-		for i = #gateConns, 1, -1 do
-			local c = gateConns[i]
-			gateConns[i] = nil
-			pcall(function() c:Disconnect() end)
-		end
-	end
-
 	local gateOuter = Instance.new("Frame", UI.ScreenGui)
 	gateOuter.Name = "AuthGate"
 	gateOuter.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -1227,10 +1162,6 @@ function F.showPasswordGate(onUnlock)
 	gateOuter.BackgroundColor3 = THEME.Accent
 	gateOuter.BorderSizePixel = 0
 	F.addCorner(gateOuter, UDim.new(0, 20))
-
-	pcall(function()
-		gateOuter.Destroying:Connect(cleanupGateConns)
-	end)
 
 	local gateScale = Instance.new("UIScale", gateOuter)
 	gateScale.Scale = 0.88
@@ -1246,7 +1177,7 @@ function F.showPasswordGate(onUnlock)
 	local topBar = Instance.new("Frame", gate)
 	topBar.Size = UDim2.new(1, 0, 0, 42)
 	topBar.BackgroundTransparency = 1
-	F.makeDraggable(topBar, gateOuter, gateConns)
+	F.makeDraggable(topBar, gateOuter)
 
 	local title = Instance.new("TextLabel", topBar)
 	title.Position = UDim2.new(0, 16, 0, 0)
@@ -1262,7 +1193,6 @@ function F.showPasswordGate(onUnlock)
 	local closeBtn = F.makePillButton(topBar, "×", UDim2.new(1, -34, 0.5, -11), UDim2.new(0, 22, 0, 22), THEME.Red)
 	closeBtn.TextSize = 15
 	closeBtn.MouseButton1Click:Connect(function()
-		cleanupGateConns()
 		if F.unloadScript then F.unloadScript() end
 	end)
 
@@ -1325,7 +1255,6 @@ function F.showPasswordGate(onUnlock)
 		local candidate = string.match(pwBox.Text, "^%s*(.-)%s*$") or ""
 		if F.verifyPassword(candidate) then
 			state.authenticated = true
-			cleanupGateConns()
 			errLbl.TextColor3 = THEME.GreenBright
 			errLbl.Text = "Access granted!"
 			local outT = F.tweenProp(gateScale, { Scale = 0 }, 0.2, Enum.EasingStyle.Back, Enum.EasingDirection.In)
@@ -1360,11 +1289,6 @@ local function regRow(obj)
 	return obj
 end
 
-local function regPill(obj)
-	UI.pillButtons[#UI.pillButtons + 1] = obj
-	return obj
-end
-
 local function regScroll(obj)
 	UI.scrollFrames[#UI.scrollFrames + 1] = obj
 	return obj
@@ -1389,7 +1313,7 @@ do
 	sc.Scale = 1
 	UI.MainScale = sc
 
-	-- Ambient Drop Shadows (hidden automatically in FPS Optimized Mode or Remove Stacked Borders)
+	-- Ambient Drop Shadows (hidden automatically in FPS Optimized Mode)
 	local shOut = Instance.new("Frame", main)
 	shOut.Position = UDim2.new(0, -10, 0, -6)
 	shOut.Size = UDim2.new(1, 20, 1, 20)
@@ -1544,7 +1468,7 @@ do
 	UI.HeaderSubtitle.TextSize = 12
 	UI.HeaderSubtitle.TextTruncate = Enum.TextTruncate.AtEnd
 
-	UI.MinBtn = regPill(F.makePillButton(hdr, "–", UDim2.new(1, -68, 0.5, -13), UDim2.new(0, 26, 0, 26), THEME.PillIdle))
+	UI.MinBtn = F.makePillButton(hdr, "–", UDim2.new(1, -68, 0.5, -13), UDim2.new(0, 26, 0, 26), THEME.Card)
 	UI.MinBtn.TextSize = 15
 	F.attachDelayedTooltip(UI.MinBtn, "Minimize the hub window. Press your Hide/Show UI key to reopen.")
 
@@ -1988,7 +1912,7 @@ do
 	UI.PosCoordLbl.TextXAlignment = Enum.TextXAlignment.Left
 	UI.PosCoordLbl.Text = "Waiting..."
 
-	UI.PosCopyBtn = regPill(F.makePillButton(UI.PosCoordCard, "Copy", UDim2.new(1, -56, 0.5, -11), UDim2.new(0, 50, 0, 22), THEME.PillIdle))
+	UI.PosCopyBtn = F.makePillButton(UI.PosCoordCard, "Copy", UDim2.new(1, -56, 0.5, -11), UDim2.new(0, 50, 0, 22), THEME.PillIdle)
 	UI.PosCopyBtn.TextSize = 11
 
 	UI.PosTargetBox = regSurface(Instance.new("TextBox", pLeft))
@@ -2009,7 +1933,7 @@ do
 	UI.PosWalkBtn.Font = Enum.Font.GothamBold
 	UI.PosWalkBtn.TextSize = 13
 
-	UI.PosModeBtn = regPill(F.makePillButton(pLeft, "Method: " .. CFG.POS_METHODS[1], UDim2.new(0, 0, 0, 138), UDim2.new(1, 0, 0, 28), THEME.PillIdle))
+	UI.PosModeBtn = F.makePillButton(pLeft, "Method: " .. CFG.POS_METHODS[1], UDim2.new(0, 0, 0, 138), UDim2.new(1, 0, 0, 28), THEME.Card)
 	UI.PosModeBtn.TextSize = 11
 	F.attachInfoBadge(UI.PosModeBtn, function()
 		return CFG.POS_METHOD_DESC[state.posWalkMode] or "Cycles between the 5 movement backends."
@@ -2133,7 +2057,7 @@ do
 	UI.ZoneNameBox.BorderSizePixel = 0
 	F.addCorner(UI.ZoneNameBox, UDim.new(0, 8))
 
-	UI.ZoneClearBtn = regPill(F.makePillButton(zCreate, "Clear", UDim2.new(1, -58, 0, 24), UDim2.new(0, 58, 0, 28), THEME.PillIdle))
+	UI.ZoneClearBtn = F.makePillButton(zCreate, "Clear", UDim2.new(1, -58, 0, 24), UDim2.new(0, 58, 0, 28), THEME.PillIdle)
 	UI.ZoneClearBtn.TextSize = 10
 	F.attachDelayedTooltip(UI.ZoneClearBtn, "Clears your 4 draft corners and resets Macro/POS links.")
 
@@ -2276,7 +2200,7 @@ do
 	ajR2Lbl.TextSize = 11
 	ajR2Lbl.TextTruncate = Enum.TextTruncate.AtEnd
 
-	UI.AutoJoinDelayBox = regPill(Instance.new("TextBox", ajRow2))
+	UI.AutoJoinDelayBox = Instance.new("TextBox", ajRow2)
 	UI.AutoJoinDelayBox.Position = UDim2.new(1, -94, 0.5, -12)
 	UI.AutoJoinDelayBox.Size = UDim2.new(0, 82, 0, 24)
 	UI.AutoJoinDelayBox.BackgroundColor3 = THEME.PillIdle
@@ -2319,13 +2243,13 @@ do
 	UI.AutoJoinModeBtn.TextSize = 10
 	UI.AutoJoinModeBtn.TextColor3 = THEME.AccentText
 
-	UI.AutoJoinKeyBtn = regPill(F.makePillButton(
+	UI.AutoJoinKeyBtn = F.makePillButton(
 		ajRow3,
 		"Key: " .. F.keyLabel(settings.autoJoinKey),
 		UDim2.new(1, -80, 0.5, -12),
 		UDim2.new(0, 68, 0, 24),
 		THEME.PillIdle
-	))
+	)
 	UI.AutoJoinKeyBtn.TextSize = 10
 	F.attachInfoBadge(ajRow3, "Press Key taps your court interact key (default ] or E). Click Box clicks the on-screen Join Spot prompt directly.", -184, 14)
 
@@ -2350,7 +2274,7 @@ do
 end
 -- ============================================================================
 -- CHICKEN WING BURGER HUB  |  V-1.0.4
--- PART 3 OF 4: News (Dates), Theme (HSV), Settings, Resize, POS, Zones, Join & Ad-Decline
+-- PART 3 OF 4: News (Dates), Theme (HSV), Settings, Resize, POS, Zones & Join
 -- ============================================================================
 
 local function regSurface3(obj)
@@ -2360,11 +2284,6 @@ end
 
 local function regRow3(obj)
 	UI.rowCards[#UI.rowCards + 1] = obj
-	return obj
-end
-
-local function regPill3(obj)
-	UI.pillButtons[#UI.pillButtons + 1] = obj
 	return obj
 end
 
@@ -2688,7 +2607,6 @@ do
 		state.draggingSV = false
 		state.draggingHue = false
 		state.isResizing = false
-		state.activeResize = nil
 	end))
 
 	for i, hex in ipairs(CFG.QUICK_PRESETS) do
@@ -2794,21 +2712,21 @@ do
 	-- CATEGORY 1: KEYBINDS
 	addCategory("Keybinds")
 	local rToggle = addSetRow("Hide / Show Hub Key", "Global hotkey to minimize or reopen the hub window.", -130)
-	UI.SetToggleKeyBtn = regPill3(F.makePillButton(rToggle, settings.toggleGuiKey.Name, UDim2.new(1, -108, 0.5, -12), UDim2.new(0, 96, 0, 24), THEME.PillIdle))
+	UI.SetToggleKeyBtn = F.makePillButton(rToggle, settings.toggleGuiKey.Name, UDim2.new(1, -108, 0.5, -12), UDim2.new(0, 96, 0, 24), THEME.PillIdle)
 	UI.SetToggleKeyBtn.TextSize = 10
 
 	local rRec = addSetRow("Start / Stop Recording Key", "Starts or stops macro recording from anywhere.", -130)
-	UI.SetRecKeyBtn = regPill3(F.makePillButton(rRec, settings.recordKey.Name, UDim2.new(1, -108, 0.5, -12), UDim2.new(0, 96, 0, 24), THEME.PillIdle))
+	UI.SetRecKeyBtn = F.makePillButton(rRec, settings.recordKey.Name, UDim2.new(1, -108, 0.5, -12), UDim2.new(0, 96, 0, 24), THEME.PillIdle)
 	UI.SetRecKeyBtn.TextSize = 10
 
 	local rStop = addSetRow("Emergency Stop All Key", "Immediately halts all running macros and POS walks.", -130)
-	UI.SetStopAllBtn = regPill3(F.makePillButton(rStop, settings.stopAllKey.Name, UDim2.new(1, -108, 0.5, -12), UDim2.new(0, 96, 0, 24), THEME.PillIdle))
+	UI.SetStopAllBtn = F.makePillButton(rStop, settings.stopAllKey.Name, UDim2.new(1, -108, 0.5, -12), UDim2.new(0, 96, 0, 24), THEME.PillIdle)
 	UI.SetStopAllBtn.TextSize = 10
 
 	-- CATEGORY 2: MACRO & RECORDING
 	addCategory("Macro & Recording")
 	local rDelay = addSetRow("Default Loop Delay (ms)", "Minimum pause between macro loop cycles in milliseconds.", -116)
-	UI.LoopDelayBox = regPill3(Instance.new("TextBox", rDelay))
+	UI.LoopDelayBox = Instance.new("TextBox", rDelay)
 	UI.LoopDelayBox.Position = UDim2.new(1, -94, 0.5, -12)
 	UI.LoopDelayBox.Size = UDim2.new(0, 82, 0, 24)
 	UI.LoopDelayBox.BackgroundColor3 = THEME.PillIdle
@@ -2908,13 +2826,6 @@ do
 		if F.applyTheme then F.applyTheme() end
 	end)
 
-	local rStack = addSetRow("Remove Stacked Borders", "Hides outer shadows, bloom layers, and the outer border frame while keeping the interior hub UI intact.", -76)
-	F.makeToggleSwitch(rStack, settings.removeStackedBorders, function(v)
-		settings.removeStackedBorders = v
-		F.saveSettingsToDisk()
-		if F.applyTheme then F.applyTheme() end
-	end)
-
 	-- CATEGORY 6: DEVELOPER
 	addCategory("Developer")
 	local rDbg = addSetRow("Developer Debug Tab", "Reveals the Debug tab in the sidebar for live logs and diagnostics.", -76)
@@ -2957,13 +2868,13 @@ do
 	UI.DebugStatsLbl.Font = Enum.Font.Code
 	UI.DebugStatsLbl.TextSize = 11
 
-	local dbgClear = regPill3(F.makePillButton(dbgTop, "Clear", UDim2.new(1, -68, 0.5, -11), UDim2.new(0, 56, 0, 22), THEME.PillIdle))
+	local dbgClear = F.makePillButton(dbgTop, "Clear", UDim2.new(1, -68, 0.5, -11), UDim2.new(0, 56, 0, 22), THEME.PillIdle)
 	dbgClear.TextSize = 10
 	dbgClear.MouseButton1Click:Connect(function()
 		table.clear(state.debugLogs)
 		if UI.DebugLogText then UI.DebugLogText.Text = "" end
 	end)
-	F.attachInfoBadge(dbgTop, "Live event stream for macro triggers, zone transitions, Auto Join, and ad-decline.", -88, 10)
+	F.attachInfoBadge(dbgTop, "Live event stream for macro triggers, zone transitions, and Auto Join.", -88, 10)
 
 	local dbgCard = regSurface3(Instance.new("Frame", dbgPage))
 	dbgCard.Position = UDim2.new(0, 14, 0, 54)
@@ -3056,48 +2967,42 @@ do
 		UI.resizeHandles[#UI.resizeHandles + 1] = h
 
 		local dx, dy = spec[4], spec[5]
+		local startMouse, startW, startH, startPos
 		h.InputBegan:Connect(function(inp)
 			if not settings.windowResizeUnlocked then return end
 			if inp.UserInputType == Enum.UserInputType.MouseButton1 then
 				state.isResizing = true
-				state.activeResize = {
-					dx = dx,
-					dy = dy,
-					startMouse = inp.Position,
-					startW = UI.MainFrame.Size.X.Offset,
-					startH = UI.MainFrame.Size.Y.Offset,
-					startPos = UI.MainFrame.Position
-				}
+				startMouse = inp.Position
+				startW = UI.MainFrame.Size.X.Offset
+				startH = UI.MainFrame.Size.Y.Offset
+				startPos = UI.MainFrame.Position
 			end
 		end)
+		F.addConn(S.UIS.InputChanged:Connect(function(inp)
+			if state.isResizing and startMouse and inp.UserInputType == Enum.UserInputType.MouseMovement then
+				local delta = inp.Position - startMouse
+				local minW, minH = F.getMinWindowDims()
+				local newW = math.clamp(startW + (delta.X * dx), minW, 1020)
+				local newH = math.clamp(startH + (delta.Y * dy), minH, 760)
+				local shiftX = (newW - startW) * 0.5 * dx
+				local shiftY = (newH - startH) * 0.5 * dy
+				UI.MainFrame.Size = UDim2.new(0, math.floor(newW), 0, math.floor(newH))
+				UI.MainFrame.Position = UDim2.new(
+					startPos.X.Scale, math.floor(startPos.X.Offset + shiftX),
+					startPos.Y.Scale, math.floor(startPos.Y.Offset + shiftY)
+				)
+				settings.windowWidth = math.floor(newW)
+				settings.windowHeight = math.floor(newH)
+			end
+		end))
+		F.addConn(S.UIS.InputEnded:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseButton1 and state.isResizing and startMouse then
+				state.isResizing = false
+				startMouse = nil
+				F.saveSettingsToDisk()
+			end
+		end))
 	end
-
-	-- Single shared resize tracker so Alt-Tab / focus loss can never leave two handles stuck
-	F.addConn(S.UIS.InputChanged:Connect(function(inp)
-		local ar = state.activeResize
-		if state.isResizing and ar and inp.UserInputType == Enum.UserInputType.MouseMovement then
-			local delta = inp.Position - ar.startMouse
-			local minW, minH = F.getMinWindowDims()
-			local newW = math.clamp(ar.startW + (delta.X * ar.dx), minW, 1020)
-			local newH = math.clamp(ar.startH + (delta.Y * ar.dy), minH, 760)
-			local shiftX = (newW - ar.startW) * 0.5 * ar.dx
-			local shiftY = (newH - ar.startH) * 0.5 * ar.dy
-			UI.MainFrame.Size = UDim2.new(0, math.floor(newW), 0, math.floor(newH))
-			UI.MainFrame.Position = UDim2.new(
-				ar.startPos.X.Scale, math.floor(ar.startPos.X.Offset + shiftX),
-				ar.startPos.Y.Scale, math.floor(ar.startPos.Y.Offset + shiftY)
-			)
-			settings.windowWidth = math.floor(newW)
-			settings.windowHeight = math.floor(newH)
-		end
-	end))
-	F.addConn(S.UIS.InputEnded:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 and state.isResizing then
-			state.isResizing = false
-			state.activeResize = nil
-			F.saveSettingsToDisk()
-		end
-	end))
 
 	-- Visible Bottom-Right Corner Resize Grip Dots
 	local dotOffsets = {
@@ -3267,12 +3172,9 @@ function F.stopPosWalk(reason, notifyUser)
 	state.posActiveZoneId = nil
 	state.posActiveMacro = nil
 	F.releaseAllPosKeys()
-	local root, hum = F.getCharParts()
+	local _, hum = F.getCharParts()
 	if hum and hum.Parent then
 		pcall(function() hum:Move(Vector3.zero, false) end)
-		if root and root.Parent then
-			pcall(function() hum:MoveTo(root.Position) end)
-		end
 	end
 	if UI.PosWalkBtn then
 		UI.PosWalkBtn.Text = "Walk to Location"
@@ -3339,14 +3241,6 @@ function F.walkToPos(targetVec, profileRef, zoneId, macroName)
 			if state.unloaded or not state.posWalking or state.posWalkId ~= myId then break end
 			local goal = wp.Position
 			local startT = os.clock()
-			root, hum = F.getCharParts()
-			if not root then break end
-
-			local initDelta = Vector3.new(goal.X - root.Position.X, 0, goal.Z - root.Position.Z)
-			local baseSpd = (hum and hum.WalkSpeed > 0) and hum.WalkSpeed or 16
-			local wpTimeout = math.max(5.0, (initDelta.Magnitude / math.max(8, baseSpd)) + 4.0)
-			local lastMoveToAt = 0
-
 			if wp.Action == Enum.PathWaypointAction.Jump then
 				if mode == 1 or mode == 2 then
 					F.tapPosJump(preferOS)
@@ -3359,7 +3253,7 @@ function F.walkToPos(targetVec, profileRef, zoneId, macroName)
 				root, hum = F.getCharParts()
 				if not root then break end
 				local flatDelta = Vector3.new(goal.X - root.Position.X, 0, goal.Z - root.Position.Z)
-				if flatDelta.Magnitude <= 2.4 or (os.clock() - startT) > wpTimeout then
+				if flatDelta.Magnitude <= 2.4 or (os.clock() - startT) > 5.0 then
 					break
 				end
 
@@ -3378,11 +3272,7 @@ function F.walkToPos(targetVec, profileRef, zoneId, macroName)
 				elseif mode == 3 and hum then
 					hum:Move(dir, false)
 				elseif mode == 4 and hum then
-					local nowT = os.clock()
-					if (nowT - lastMoveToAt) >= 0.5 then
-						lastMoveToAt = nowT
-						hum:MoveTo(goal)
-					end
+					hum:MoveTo(goal)
 				elseif mode == 5 and hum then
 					hum:Move(dir, false)
 					local spd = hum.WalkSpeed > 0 and hum.WalkSpeed or 16
@@ -3393,17 +3283,7 @@ function F.walkToPos(targetVec, profileRef, zoneId, macroName)
 		end
 
 		if state.posWalkId == myId then
-			local finalRoot = F.getCharParts()
-			local arrived = false
-			if finalRoot then
-				local rem = Vector3.new(targetVec.X - finalRoot.Position.X, 0, targetVec.Z - finalRoot.Position.Z)
-				arrived = (rem.Magnitude <= 3.5)
-			end
-			if arrived then
-				F.stopPosWalk("Arrived at destination", not macroName)
-			else
-				F.stopPosWalk("Walk ended before target", not macroName)
-			end
+			F.stopPosWalk("Arrived at destination", not macroName)
 		end
 	end)
 	return true
@@ -3522,41 +3402,9 @@ function F.refreshPosList()
 		delBtn.TextSize = 13
 		F.attachDelayedTooltip(delBtn, "Deletes this POS profile.")
 		delBtn.MouseButton1Click:Connect(function()
-			local deletedName = prof.name
 			if state.posActiveProfile == prof then F.stopPosWalk("Deleted active profile") end
 			table.remove(state.posProfiles, idx)
-
-			-- Clean up stale references in Zones, draft Zone link, and Macro POS layers
-			local zonesChanged = false
-			for _, z in ipairs(state.zones) do
-				if z.posName == deletedName then
-					z.posName = nil
-					zonesChanged = true
-				end
-			end
-			if state.zoneDraftPos == deletedName then
-				state.zoneDraftPos = nil
-				if F.updateZoneDraftUI then F.updateZoneDraftUI() end
-			end
-			local macrosChanged = false
-			for _, m in pairs(state.profiles) do
-				for _, lay in ipairs(m.layers or {}) do
-					if lay.kind == "pos" and lay.posName == deletedName then
-						lay.posName = nil
-						macrosChanged = true
-					end
-				end
-			end
-
 			F.savePosProfilesToDisk()
-			if zonesChanged then
-				F.saveZonesToDisk()
-				if F.refreshZoneList then F.refreshZoneList() end
-			end
-			if macrosChanged then
-				F.saveProfilesToDisk()
-				if F.refreshProfilesUI then F.refreshProfilesUI() end
-			end
 			F.refreshPosList()
 		end)
 
@@ -3622,38 +3470,8 @@ UI.PosSaveBtn.MouseButton1Click:Connect(function()
 end)
 
 ----------------------------------------------------------------
--- ZONES ENGINE (EDGE DETECTION, CLOCKWISE SORT, FLOOR RAYCAST & PER-ZONE COLORS)
+-- ZONES ENGINE (LIVE DRAFT CORNER VISUALS + TOGGLE-TO-GREY C1-C4)
 ----------------------------------------------------------------
-local function pointToSegmentDist2D(px, pz, ax, az, bx, bz)
-	local vx, vz = bx - ax, bz - az
-	local lenSq = (vx * vx) + (vz * vz)
-	if lenSq <= 1e-9 then
-		local dx, dz = px - ax, pz - az
-		return math.sqrt((dx * dx) + (dz * dz))
-	end
-	local t = math.clamp((((px - ax) * vx) + ((pz - az) * vz)) / lenSq, 0, 1)
-	local cx = ax + (t * vx)
-	local cz = az + (t * vz)
-	local dx, dz = px - cx, pz - cz
-	return math.sqrt((dx * dx) + (dz * dz))
-end
-
-function F.sortCornersClockwise2D(corners)
-	local cx, cz = 0, 0
-	for i = 1, 4 do
-		cx += corners[i].X
-		cz += corners[i].Z
-	end
-	cx *= 0.25
-	cz *= 0.25
-
-	local sorted = { corners[1], corners[2], corners[3], corners[4] }
-	table.sort(sorted, function(a, b)
-		return math.atan2(a.Z - cz, a.X - cx) > math.atan2(b.Z - cz, b.X - cx)
-	end)
-	return sorted
-end
-
 function F.pointInQuad2D(px, pz, corners)
 	local inside = false
 	local j = 4
@@ -3664,55 +3482,7 @@ function F.pointInQuad2D(px, pz, corners)
 		if intersect then inside = not inside end
 		j = i
 	end
-	if inside then return true end
-
-	for i = 1, 4 do
-		local a = corners[i]
-		local b = corners[(i % 4) + 1]
-		if pointToSegmentDist2D(px, pz, a.X, a.Z, b.X, b.Z) <= 0.85 then
-			return true
-		end
-	end
-	return false
-end
-
-local floorRayParams = RaycastParams.new()
-floorRayParams.FilterType = Enum.RaycastFilterType.Exclude
-floorRayParams.IgnoreWater = false
-
-function F.sampleFloorBelow(root)
-	if not root or not root.Parent then return nil end
-	local exclude = {}
-	if player.Character then exclude[#exclude + 1] = player.Character end
-	if root.Parent and root.Parent ~= workspace and root.Parent ~= player.Character then
-		exclude[#exclude + 1] = root.Parent
-	else
-		exclude[#exclude + 1] = root
-	end
-	if state.zoneVisualFolder and state.zoneVisualFolder.Parent then
-		exclude[#exclude + 1] = state.zoneVisualFolder
-	end
-	floorRayParams.FilterDescendantsInstances = exclude
-
-	local res = workspace:Raycast(root.Position, Vector3.new(0, -12, 0), floorRayParams)
-	if not res or not res.Instance then return nil end
-	local inst = res.Instance
-	local col = inst:IsA("BasePart") and inst.Color or nil
-	return {
-		inst = inst,
-		color = col,
-		material = res.Material,
-		y = res.Position.Y
-	}
-end
-
-local function hasFloorChanged(base, cur)
-	if not base or not cur then return false end
-	if base.inst ~= cur.inst then return true end
-	if base.material ~= cur.material then return true end
-	if base.color ~= cur.color then return true end
-	if math.abs(cur.y - base.y) > 0.35 then return true end
-	return false
+	return inside
 end
 
 function F.ensureZoneVisualFolder()
@@ -3778,13 +3548,12 @@ function F.rebuildZoneVisuals()
 		F.addCorner(lbl, UDim.new(1, 0))
 	end
 
-	-- 1. Render saved zones using each zone's individual selected line color
+	-- 1. Render saved zones
 	for _, z in ipairs(state.zones) do
 		if z.showVisual then
-			local col = F.getZoneLineColor3(z.lineColor)
-			local tr = z.active and 0.08 or (z.armed and 0.25 or 0.55)
+			local col = z.active and THEME.GreenBright or (z.armed and THEME.Accent or THEME.SubText)
 			for i = 1, 4 do
-				drawEdge(z.corners[i], z.corners[(i % 4) + 1], col, tr)
+				drawEdge(z.corners[i], z.corners[(i % 4) + 1], col, 0.25)
 			end
 		end
 	end
@@ -3898,24 +3667,21 @@ UI.ZoneSaveBtn.MouseButton1Click:Connect(function()
 	end
 	local name = string.match(UI.ZoneNameBox.Text, "^%s*(.-)%s*$") or ""
 	if name == "" then name = "Zone #" .. tostring(#state.zones + 1) end
-	local orderedCorners = F.sortCornersClockwise2D({
-		state.zoneDraftCorners[1], state.zoneDraftCorners[2],
-		state.zoneDraftCorners[3], state.zoneDraftCorners[4]
-	})
 	state.zones[#state.zones + 1] = {
 		id = "z_" .. tostring(math.random(10000, 99999)),
 		name = name,
-		corners = orderedCorners,
+		corners = {
+			state.zoneDraftCorners[1], state.zoneDraftCorners[2],
+			state.zoneDraftCorners[3], state.zoneDraftCorners[4]
+		},
 		macroName = state.zoneDraftMacro,
 		posName = state.zoneDraftPos,
 		triggerMode = "enter",
 		allowFinish = false,
 		armed = true,
 		showVisual = true,
-		lineColor = CFG.ZONE_LINE_COLORS[1].hex,
 		active = false,
-		baseline = nil,
-		floorBaseline = nil
+		baseline = nil
 	}
 	state.zoneDraftCorners = { nil, nil, nil, nil }
 	state.zoneDraftMacro = nil
@@ -3949,14 +3715,14 @@ function F.refreshZoneList()
 	for idx, z in ipairs(state.zones) do
 		local card = Instance.new("Frame", UI.ZoneListScroll)
 		card.Position = UDim2.new(0, 0, 0, y)
-		card.Size = UDim2.new(1, -4, 0, 94)
+		card.Size = UDim2.new(1, -4, 0, 68)
 		card.BackgroundColor3 = z.active and THEME.RowActive or THEME.Row
 		card.BorderSizePixel = 0
 		F.addCorner(card, UDim.new(0, 10))
 
 		local title = Instance.new("TextLabel", card)
 		title.Position = UDim2.new(0, 10, 0, 6)
-		title.Size = UDim2.new(1, -138, 0, 18)
+		title.Size = UDim2.new(1, -110, 0, 16)
 		title.BackgroundTransparency = 1
 		title.Text = z.name .. "  •  " .. (z.macroName or "-") .. " / " .. (z.posName or "-")
 		title.TextXAlignment = Enum.TextXAlignment.Left
@@ -3965,43 +3731,17 @@ function F.refreshZoneList()
 		title.TextSize = 11
 		title.TextTruncate = Enum.TextTruncate.AtEnd
 
-		local function toggleZoneArmed()
+		local armBtn = F.makePillButton(card, z.armed and "Armed" or "Off", UDim2.new(1, -98, 0, 6), UDim2.new(0, 48, 0, 20), z.armed and THEME.Green or THEME.PillIdle)
+		armBtn.TextSize = 9
+		armBtn.MouseButton1Click:Connect(function()
 			z.armed = not z.armed
-			if not z.armed then
-				z.active = false
-				z.floorBaseline = nil
-				z.floorActiveUntil = nil
-			end
+			if not z.armed then z.active = false end
 			F.saveZonesToDisk()
 			F.refreshZoneList()
 			F.rebuildZoneVisuals()
-		end
+		end)
 
-		local armBtn = F.makePillButton(card, z.armed and "Armed" or "Off", UDim2.new(1, -124, 0, 6), UDim2.new(0, 44, 0, 20), z.armed and THEME.Green or THEME.PillIdle)
-		armBtn.TextSize = 9
-		armBtn.MouseButton1Click:Connect(toggleZoneArmed)
-
-		-- Dedicated quick Arm/Off toggle switch right next to Armed
-		local quickToggle = Instance.new("TextButton", card)
-		quickToggle.Position = UDim2.new(1, -76, 0, 7)
-		quickToggle.Size = UDim2.new(0, 28, 0, 18)
-		quickToggle.BackgroundColor3 = z.armed and THEME.Green or THEME.PillIdle
-		quickToggle.Text = ""
-		quickToggle.AutoButtonColor = false
-		quickToggle.BorderSizePixel = 0
-		F.addCorner(quickToggle, UDim.new(1, 0))
-		F.attachDelayedTooltip(quickToggle, "Quick toggle to arm or disarm this specific zone.")
-
-		local qtKnob = Instance.new("Frame", quickToggle)
-		qtKnob.Size = UDim2.new(0, 12, 0, 12)
-		qtKnob.Position = z.armed and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6)
-		qtKnob.BackgroundColor3 = THEME.Text
-		qtKnob.BorderSizePixel = 0
-		F.addCorner(qtKnob, UDim.new(1, 0))
-
-		quickToggle.MouseButton1Click:Connect(toggleZoneArmed)
-
-		local visBtn = F.makePillButton(card, z.showVisual and "👁" or "—", UDim2.new(1, -44, 0, 6), UDim2.new(0, 20, 0, 20), z.showVisual and THEME.Accent or THEME.PillIdle)
+		local visBtn = F.makePillButton(card, z.showVisual and "👁" or "—", UDim2.new(1, -46, 0, 6), UDim2.new(0, 20, 0, 20), z.showVisual and THEME.Accent or THEME.PillIdle)
 		visBtn.TextSize = 10
 		visBtn.MouseButton1Click:Connect(function()
 			z.showVisual = not z.showVisual
@@ -4019,22 +3759,18 @@ function F.refreshZoneList()
 			F.rebuildZoneVisuals()
 		end)
 
-		local trigBtn = F.makePillButton(card, "Trig: " .. (CFG.ZONE_TRIGGER_LABELS[z.triggerMode] or "On Enter"), UDim2.new(0, 10, 0, 32), UDim2.new(0.49, -12, 0, 24), THEME.PillIdle)
+		local trigBtn = F.makePillButton(card, "Trig: " .. (CFG.ZONE_TRIGGER_LABELS[z.triggerMode] or "On Enter"), UDim2.new(0, 10, 0, 34), UDim2.new(0.48, -12, 0, 24), THEME.PillIdle)
 		trigBtn.TextSize = 10
-		F.attachInfoBadge(trigBtn, "On Enter: triggers when stepping inside. Floor (In/Any): triggers when the floor beneath you changes.", -16, 5)
+		F.attachInfoBadge(trigBtn, "On Enter: triggers when stepping inside. Floor (In/Any): triggers on floor height change.", -16, 5)
 		trigBtn.MouseButton1Click:Connect(function()
 			local ci = 1
 			for i, m in ipairs(CFG.ZONE_TRIGGERS) do if m == z.triggerMode then ci = i break end end
 			z.triggerMode = CFG.ZONE_TRIGGERS[(ci % #CFG.ZONE_TRIGGERS) + 1]
-			z.active = false
-			z.floorBaseline = nil
-			z.floorActiveUntil = nil
 			F.saveZonesToDisk()
 			F.refreshZoneList()
-			F.rebuildZoneVisuals()
 		end)
 
-		local exitBtn = F.makePillButton(card, z.allowFinish and "Exit: Finish" or "Exit: Stop", UDim2.new(0.51, 0, 0, 32), UDim2.new(0.49, -10, 0, 24), THEME.PillIdle)
+		local exitBtn = F.makePillButton(card, z.allowFinish and "Exit: Finish" or "Exit: Stop", UDim2.new(0.5, 2, 0, 34), UDim2.new(0.5, -12, 0, 24), THEME.PillIdle)
 		exitBtn.TextSize = 10
 		F.attachInfoBadge(exitBtn, "Stop halts the linked macro immediately when leaving. Finish lets the current cycle complete.", -16, 5)
 		exitBtn.MouseButton1Click:Connect(function()
@@ -4043,192 +3779,61 @@ function F.refreshZoneList()
 			F.refreshZoneList()
 		end)
 
-		-- Row 3: Per-Zone 5 Basic Line Color Swatches
-		local colLbl = Instance.new("TextLabel", card)
-		colLbl.Position = UDim2.new(0, 10, 0, 64)
-		colLbl.Size = UDim2.new(0, 36, 0, 20)
-		colLbl.BackgroundTransparency = 1
-		colLbl.Text = "Color:"
-		colLbl.TextXAlignment = Enum.TextXAlignment.Left
-		colLbl.TextColor3 = THEME.SubText
-		colLbl.Font = Enum.Font.GothamSemibold
-		colLbl.TextSize = 10
-
-		local _, currentHex = F.getZoneLineColor3(z.lineColor)
-		for ci, cSpec in ipairs(CFG.ZONE_LINE_COLORS) do
-			local isSelected = (currentHex == cSpec.hex)
-			local sw = Instance.new("TextButton", card)
-			sw.Position = UDim2.new(0, 48 + ((ci - 1) * 30), 0, 65)
-			sw.Size = UDim2.new(0, 24, 0, 18)
-			sw.BackgroundColor3 = cSpec.color
-			sw.BackgroundTransparency = isSelected and 0 or 0.3
-			sw.Text = ""
-			sw.AutoButtonColor = false
-			sw.BorderSizePixel = 0
-			F.addCorner(sw, UDim.new(0, 5))
-			F.attachDelayedTooltip(sw, "Set this zone's floor line color to " .. cSpec.name .. ".")
-
-			if isSelected then
-				local st = Instance.new("UIStroke", sw)
-				st.Color = Color3.fromRGB(255, 255, 255)
-				st.Thickness = 1.8
-				st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			end
-
-			sw.MouseButton1Click:Connect(function()
-				z.lineColor = cSpec.hex
-				F.saveZonesToDisk()
-				F.rebuildZoneVisuals()
-				F.refreshZoneList()
-			end)
-		end
-
-		y += 100
+		y += 74
 	end
 	UI.ZoneListScroll.CanvasSize = UDim2.new(0, 0, 0, y)
-end
-
-local function fireZoneActions(z, logLabel)
-	F.debugLog(logLabel .. ": " .. z.name)
-	if F.notify then F.notify("zone", "Zone active: " .. z.name, THEME.Accent, 1.8) end
-	if z.posName then
-		for _, p in ipairs(state.posProfiles) do
-			if p.name == z.posName then
-				F.walkToPos(p.pos, p, z.id, nil)
-				break
-			end
-		end
-	end
-	if z.macroName and state.profiles[z.macroName] and F.startMacro then
-		F.startMacro(z.macroName)
-	end
 end
 
 function F.stepZones()
 	if #state.zones == 0 then return end
 	local root = F.getCharParts()
 	if not root then return end
-
-	local px, pz = root.Position.X, root.Position.Z
-	local now = os.clock()
-	local floorSampled = false
-	local floorSnap = nil
-	local anyVisualOrListChange = false
-
-	local function getFloor()
-		if not floorSampled then
-			floorSampled = true
-			floorSnap = F.sampleFloorBelow(root)
-		end
-		return floorSnap
-	end
-
+	local px, py, pz = root.Position.X, root.Position.Y, root.Position.Z
 	for _, z in ipairs(state.zones) do
 		if z.armed then
-			local mode = z.triggerMode or "enter"
 			local inside = F.pointInQuad2D(px, pz, z.corners)
-
-			if mode == "enter" then
-				if inside and not z.active then
-					z.active = true
-					fireZoneActions(z, "Zone triggered (Enter)")
-					anyVisualOrListChange = true
-				elseif not inside and z.active then
-					z.active = false
-					if z.macroName and state.profiles[z.macroName] then
-						if z.allowFinish then
-							state.profiles[z.macroName].stopAfterCycle = true
-						elseif F.stopMacro then
-							F.stopMacro(z.macroName)
-						end
-					end
-					anyVisualOrListChange = true
-				end
-			elseif mode == "floor_inside" then
+			local shouldTrigger = false
+			if z.triggerMode == "enter" then
+				shouldTrigger = inside
+			elseif z.triggerMode == "floor_inside" then
 				if inside then
-					local curFloor = getFloor()
-					if curFloor then
-						if z.floorBaseline == nil then
-							z.floorBaseline = curFloor
-						elseif hasFloorChanged(z.floorBaseline, curFloor) then
-							z.floorBaseline = curFloor
-							local wasActive = z.active
-							z.active = true
-							fireZoneActions(z, "Zone floor changed (In)")
-							if not wasActive then anyVisualOrListChange = true end
-						end
-					end
+					if z.baseline == nil then z.baseline = py end
+					shouldTrigger = math.abs(py - z.baseline) > 1.2
 				else
-					z.floorBaseline = nil
-					if z.active then
-						z.active = false
-						if z.macroName and state.profiles[z.macroName] then
-							if z.allowFinish then
-								state.profiles[z.macroName].stopAfterCycle = true
-							elseif F.stopMacro then
-								F.stopMacro(z.macroName)
-							end
-						end
-						anyVisualOrListChange = true
+					z.baseline = nil
+				end
+			elseif z.triggerMode == "floor_anywhere" then
+				if z.baseline == nil then z.baseline = py end
+				shouldTrigger = math.abs(py - z.baseline) > 1.2
+			end
+
+			if shouldTrigger and not z.active then
+				z.active = true
+				F.debugLog("Zone triggered: " .. z.name)
+				if F.notify then F.notify("zone", "Zone active: " .. z.name, THEME.Accent, 1.8) end
+				if z.posName then
+					for _, p in ipairs(state.posProfiles) do
+						if p.name == z.posName then F.walkToPos(p.pos, p, z.id, nil) break end
 					end
 				end
-			elseif mode == "floor_anywhere" then
-				local curFloor = getFloor()
-				if curFloor then
-					if z.floorBaseline == nil then
-						z.floorBaseline = curFloor
-					elseif hasFloorChanged(z.floorBaseline, curFloor) then
-						z.floorBaseline = curFloor
-						local wasActive = z.active
-						z.active = true
-						z.floorActiveUntil = now + 0.8
-						fireZoneActions(z, "Zone floor changed (Any)")
-						if not wasActive then anyVisualOrListChange = true end
+				if z.macroName and state.profiles[z.macroName] and F.startMacro then
+					F.startMacro(z.macroName)
+				end
+				F.rebuildZoneVisuals()
+			elseif not shouldTrigger and z.active then
+				z.active = false
+				if state.posActiveZoneId == z.id then F.stopPosWalk("Exited zone") end
+				if z.macroName and state.profiles[z.macroName] then
+					if z.allowFinish then
+						state.profiles[z.macroName].stopAfterCycle = true
+					elseif F.stopMacro then
+						F.stopMacro(z.macroName)
 					end
 				end
-				if z.active and z.floorActiveUntil and now >= z.floorActiveUntil then
-					z.active = false
-					z.floorActiveUntil = nil
-					anyVisualOrListChange = true
-				end
+				F.rebuildZoneVisuals()
 			end
 		end
 	end
-
-	if anyVisualOrListChange then
-		F.rebuildZoneVisuals()
-		F.refreshZoneList()
-	end
-end
-
-----------------------------------------------------------------
--- SHARED GUI CLICK COORDINATE & VISIBILITY HELPERS
-----------------------------------------------------------------
-local function isGuiChainVisible(obj)
-	if not obj or not obj.Parent or not obj.Visible then return false end
-	local cur = obj.Parent
-	while cur and cur ~= playerGui do
-		if cur:IsA("GuiObject") and not cur.Visible then return false end
-		if cur:IsA("LayerCollector") and not cur.Enabled then return false end
-		cur = cur.Parent
-	end
-	return cur == playerGui
-end
-
-function F.getGuiClickPos(guiObj)
-	local ap = guiObj.AbsolutePosition
-	local as = guiObj.AbsoluteSize
-	local insetY = 0
-	local sg = guiObj:FindFirstAncestorOfClass("ScreenGui")
-	if not sg or not sg.IgnoreGuiInset then
-		local ok, topLeft = pcall(function() return S.GuiService:GetGuiInset() end)
-		if ok and topLeft then
-			insetY = topLeft.Y
-		else
-			insetY = 36
-		end
-	end
-	return math.floor(ap.X + as.X * 0.5), math.floor(ap.Y + as.Y * 0.5 + insetY)
 end
 
 ----------------------------------------------------------------
@@ -4314,6 +3919,17 @@ function F.ensureAutoJoinCache()
 	end))
 end
 
+local function isGuiChainVisible(obj)
+	if not obj or not obj.Parent or not obj.Visible then return false end
+	local cur = obj.Parent
+	while cur and cur ~= playerGui do
+		if cur:IsA("GuiObject") and not cur.Visible then return false end
+		if cur:IsA("LayerCollector") and not cur.Enabled then return false end
+		cur = cur.Parent
+	end
+	return cur == playerGui
+end
+
 function F.findJoinSpotGui()
 	local foundJoin = nil
 	for obj in pairs(state.autoJoinCache) do
@@ -4332,37 +3948,32 @@ function F.findJoinSpotGui()
 end
 
 function F.triggerAutoJoin(targetGui)
-	-- Set cooldown BEFORE firing input and run tap in task.spawn so RenderStepped never yields
+	local vim = F.getVIM()
+	if settings.autoJoinMode == "click" and targetGui and targetGui.Parent then
+		local ap = targetGui.AbsolutePosition
+		local as = targetGui.AbsoluteSize
+		local cx = math.floor(ap.X + as.X * 0.5)
+		local cy = math.floor(ap.Y + as.Y * 0.5 + 36)
+		if vim then
+			pcall(function()
+				vim:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
+				task.wait(0.05)
+				vim:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
+			end)
+		end
+	else
+		local kc = settings.autoJoinKey or Enum.KeyCode.RightBracket
+		if vim then
+			pcall(function()
+				vim:SendKeyEvent(true, kc, false, game)
+				task.wait(0.06)
+				vim:SendKeyEvent(false, kc, false, game)
+			end)
+		end
+	end
 	state.autoJoinCooldownUntil = os.clock() + 1.2
 	state.autoJoinSeenAt = 0
-
-	local mode = settings.autoJoinMode
-	local kc = settings.autoJoinKey or Enum.KeyCode.RightBracket
-	local vim = F.getVIM()
-
-	task.spawn(function()
-		if state.unloaded then return end
-		if mode == "click" and targetGui and targetGui.Parent then
-			local cx, cy = F.getGuiClickPos(targetGui)
-			if vim then
-				pcall(function()
-					vim:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
-					task.wait(0.05)
-					vim:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
-				end)
-			end
-		else
-			if vim then
-				pcall(function()
-					vim:SendKeyEvent(true, kc, false, game)
-					task.wait(0.06)
-					vim:SendKeyEvent(false, kc, false, game)
-				end)
-			end
-		end
-	end)
-
-	F.debugLog("Auto Join triggered (" .. mode .. ")")
+	F.debugLog("Auto Join triggered (" .. settings.autoJoinMode .. ")")
 	if F.notify then F.notify("other", "Auto Join triggered!", THEME.GreenBright, 1.8) end
 	if UI.AutoJoinStatusLbl then
 		UI.AutoJoinStatusLbl.Text = "Joined spot! Watching for next prompt..."
@@ -4400,139 +4011,10 @@ function F.stepAutoJoin()
 		end
 	end
 end
-
-----------------------------------------------------------------
--- EVENT-DRIVEN AUTO-DECLINE "WATCH AN AD" ("NO THANKS") ENGINE
-----------------------------------------------------------------
-local adDeclineTextConns = {}
-
-function F.cleanupAdDeclineConns()
-	for obj, conn in pairs(adDeclineTextConns) do
-		pcall(function() conn:Disconnect() end)
-		adDeclineTextConns[obj] = nil
-	end
-	table.clear(state.adDeclineCache)
-end
-
-local function classifyAdGuiText(txt)
-	if type(txt) ~= "string" or #txt == 0 or #txt > 140 then return nil end
-	local low = string.lower(txt)
-	if string.find(low, "no thanks", 1, true) ~= nil or string.find(low, "no, thanks", 1, true) ~= nil then
-		return "decline"
-	end
-	if string.find(low, "watch an ad", 1, true) ~= nil or string.find(low, "watch ad", 1, true) ~= nil then
-		return "prompt"
-	end
-	return nil
-end
-
-local function watchAdCandidateGui(obj)
-	if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then return end
-	if adDeclineTextConns[obj] then return end
-	local kind = classifyAdGuiText(obj.Text)
-	if kind then
-		state.adDeclineCache[obj] = kind
-	end
-	adDeclineTextConns[obj] = obj:GetPropertyChangedSignal("Text"):Connect(function()
-		if state.unloaded then return end
-		state.adDeclineCache[obj] = classifyAdGuiText(obj.Text)
-	end)
-end
-
-function F.ensureAdDeclineCache()
-	if state.adDeclineCacheBuilt then return end
-	state.adDeclineCacheBuilt = true
-	task.spawn(function()
-		for _, desc in ipairs(playerGui:GetDescendants()) do
-			if state.unloaded then return end
-			if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-				watchAdCandidateGui(desc)
-			end
-		end
-	end)
-	F.addConn(playerGui.DescendantAdded:Connect(function(desc)
-		if state.unloaded then return end
-		if desc:IsA("TextLabel") or desc:IsA("TextButton") then
-			watchAdCandidateGui(desc)
-		end
-	end))
-	F.addConn(playerGui.DescendantRemoving:Connect(function(desc)
-		state.adDeclineCache[desc] = nil
-		local conn = adDeclineTextConns[desc]
-		if conn then
-			pcall(function() conn:Disconnect() end)
-			adDeclineTextConns[desc] = nil
-		end
-	end))
-end
-
-function F.findAdDeclineButton()
-	local hasPrompt = false
-	local declineObj = nil
-	for obj, kind in pairs(state.adDeclineCache) do
-		if not obj or not obj.Parent then
-			state.adDeclineCache[obj] = nil
-		elseif isGuiChainVisible(obj) then
-			if kind == "prompt" then
-				hasPrompt = true
-			elseif kind == "decline" and not declineObj then
-				declineObj = obj
-			end
-		end
-	end
-	if not hasPrompt or not declineObj then return nil end
-	if declineObj:IsA("GuiButton") then return declineObj end
-	local ancestorBtn = declineObj:FindFirstAncestorOfClass("GuiButton")
-	return ancestorBtn or declineObj
-end
-
-function F.triggerAdDecline(btnObj)
-	state.adDeclineCooldownUntil = os.clock() + 1.5
-	F.debugLog("Auto-declined 'Watch an Ad' prompt (No Thanks)")
-
-	local vim = F.getVIM()
-	task.spawn(function()
-		if state.unloaded or not btnObj or not btnObj.Parent then return end
-		local fired = false
-		if type(firesignal) == "function" and btnObj:IsA("GuiButton") then
-			local ok1 = pcall(function() firesignal(btnObj.MouseButton1Click) end)
-			local ok2 = pcall(function() firesignal(btnObj.Activated) end)
-			fired = (ok1 or ok2)
-		end
-		if vim and btnObj.Parent then
-			local cx, cy = F.getGuiClickPos(btnObj)
-			pcall(function()
-				vim:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
-				task.wait(0.05)
-				vim:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
-			end)
-		elseif not fired and btnObj:IsA("GuiButton") then
-			pcall(function() btnObj:Activate() end)
-		end
-	end)
-end
-
-function F.stepAdDecline()
-	if not state.adDeclineCacheBuilt then F.ensureAdDeclineCache() end
-	local now = os.clock()
-	if now < state.adDeclineCooldownUntil then return end
-	local btn = F.findAdDeclineButton()
-	if btn then
-		F.triggerAdDecline(btn)
-	end
-end
 -- ============================================================================
 -- CHICKEN WING BURGER HUB  |  V-1.0.4
 -- PART 4 OF 4: Notification Router, TG Macro Layers, Theme/FPS, Keys & Boot
 -- ============================================================================
-
-local function getGuiInsetY()
-	local ok, topLeft = pcall(function() return S.GuiService:GetGuiInset() end)
-	if ok and topLeft then
-		return topLeft.Y
-	end
-	return 36
-end
 
 ----------------------------------------------------------------
 -- DYNAMIC-WIDTH TOASTS & CATEGORY NOTIFICATION ROUTER
@@ -4630,14 +4112,13 @@ end
 ----------------------------------------------------------------
 function F.applyTheme()
 	local fpsOpt = settings.fpsOptimized
-	local stripBorders = (settings.removeStackedBorders == true)
 
 	UI.Title.Text = string.format('Chicken Wing Burger <font color="%s">Hub</font>', F.colorToHex(THEME.Accent))
 	UI.Surface.BackgroundColor3 = THEME.Bg
 	UI.Surface.BackgroundTransparency = fpsOpt and 0 or 0.05
 
-	if UI.ShadowOuter then UI.ShadowOuter.Visible = (not fpsOpt) and (not stripBorders) end
-	if UI.ShadowMid then UI.ShadowMid.Visible = (not fpsOpt) and (not stripBorders) end
+	if UI.ShadowOuter then UI.ShadowOuter.Visible = not fpsOpt end
+	if UI.ShadowMid then UI.ShadowMid.Visible = not fpsOpt end
 	if UI.TopGlow then
 		UI.TopGlow.BackgroundColor3 = THEME.Accent
 		UI.TopGlow.Visible = not fpsOpt
@@ -4665,19 +4146,12 @@ function F.applyTheme()
 		ColorSequenceKeypoint.new(0.5, THEME.Accent2),
 		ColorSequenceKeypoint.new(1, THEME.Accent)
 	})
-
-	if stripBorders then
-		UI.BorderFrame.BackgroundTransparency = 1
-		UI.BorderGradient.Enabled = false
-	else
-		local showGlowBorder = settings.glowingBorder and not fpsOpt
-		UI.BorderFrame.BackgroundTransparency = 0.08
-		UI.BorderFrame.BackgroundColor3 = showGlowBorder and Color3.new(1, 1, 1) or THEME.Stroke
-		UI.BorderGradient.Enabled = showGlowBorder
-	end
+	local showGlowBorder = settings.glowingBorder and not fpsOpt
+	UI.BorderFrame.BackgroundColor3 = showGlowBorder and Color3.new(1, 1, 1) or THEME.Stroke
+	UI.BorderGradient.Enabled = showGlowBorder
 
 	for i, layer in ipairs(UI.bloomLayers) do
-		layer.Visible = settings.uiBloom and (not fpsOpt) and (not stripBorders)
+		layer.Visible = settings.uiBloom and not fpsOpt
 		if UI.bloomGradients[i] then
 			UI.bloomGradients[i].Color = UI.BorderGradient.Color
 		end
@@ -4688,13 +4162,6 @@ function F.applyTheme()
 	end
 	for _, row in ipairs(UI.rowCards) do
 		if row and row.Parent then row.BackgroundColor3 = THEME.Row end
-	end
-	for _, pill in ipairs(UI.pillButtons) do
-		if pill and pill.Parent then
-			if pill.BackgroundColor3 ~= THEME.Orange then
-				pill.BackgroundColor3 = THEME.PillIdle
-			end
-		end
 	end
 	for _, sf in ipairs(UI.scrollFrames) do
 		if sf and sf.Parent then sf.ScrollBarImageColor3 = THEME.Accent end
@@ -4849,41 +4316,9 @@ function F.updateRecordUI()
 	UI.StatusLabel.Text = string.format("%s  •  %d events buffered", modeStr, #state.pendingEvents)
 end
 
-local function flushRecordedHeldInputs()
-	local now = os.clock()
-	local first = true
-	for kc in pairs(state.recordedHeldKeys) do
-		state.pendingEvents[#state.pendingEvents + 1] = {
-			type = "Key",
-			keyCode = kc,
-			isDown = false,
-			delay = first and (now - state.lastEventTime) or 0
-		}
-		first = false
-		state.recordedHeldKeys[kc] = nil
-	end
-	local insetY = getGuiInsetY()
-	for btn in pairs(state.recordedHeldMouse) do
-		state.pendingEvents[#state.pendingEvents + 1] = {
-			type = "Mouse",
-			button = btn,
-			x = mouse.X,
-			y = mouse.Y + insetY,
-			isDown = false,
-			delay = first and (now - state.lastEventTime) or 0
-		}
-		first = false
-		state.recordedHeldMouse[btn] = nil
-	end
-	if not first then
-		state.lastEventTime = now
-	end
-end
-
 function F.stopRecording()
 	if not state.isRecording then return end
 	local target = state.recordingTargetMacro
-	flushRecordedHeldInputs()
 	state.isRecording = false
 	state.isPaused = false
 	state.recordingTargetMacro = nil
@@ -4941,14 +4376,8 @@ end
 UI.RecordBtn.MouseButton1Click:Connect(F.toggleRecording)
 UI.PauseBtn.MouseButton1Click:Connect(function()
 	if not state.isRecording then return end
-	if not state.isPaused then
-		-- Emit UP events for any held keys/mouse buttons so pausing never leaves keys stuck down
-		flushRecordedHeldInputs()
-		state.isPaused = true
-	else
-		state.isPaused = false
-		state.lastEventTime = os.clock()
-	end
+	state.isPaused = not state.isPaused
+	if not state.isPaused then state.lastEventTime = os.clock() end
 	F.updateRecordUI()
 end)
 
@@ -5228,6 +4657,7 @@ function F.refreshProfilesUI()
 		sub.Font = Enum.Font.GothamMedium
 		sub.TextSize = 10
 
+		-- FIXED expand / collapse toggle (no Lua `and nil or` bug)
 		local expBtn = F.makePillButton(card, expanded and "▲" or "▼", UDim2.new(1, -rightCtrlW, 0, 11), UDim2.new(0, 24, 0, 24), THEME.PillIdle)
 		expBtn.TextSize = 10
 		expBtn.MouseButton1Click:Connect(function()
@@ -5311,25 +4741,7 @@ function F.refreshProfilesUI()
 			F.stopMacro(name)
 			state.profiles[name] = nil
 			if state.expandedMacroName == name then state.expandedMacroName = nil end
-
-			-- Clean up stale macro references in saved Zones & draft Zone link
-			local zonesChanged = false
-			for _, z in ipairs(state.zones) do
-				if z.macroName == name then
-					z.macroName = nil
-					zonesChanged = true
-				end
-			end
-			if state.zoneDraftMacro == name then
-				state.zoneDraftMacro = nil
-				if F.updateZoneDraftUI then F.updateZoneDraftUI() end
-			end
-
 			F.saveProfilesToDisk()
-			if zonesChanged then
-				F.saveZonesToDisk()
-				if F.refreshZoneList then F.refreshZoneList() end
-			end
 			F.refreshProfilesUI()
 		end)
 
@@ -5591,12 +5003,12 @@ UI.SetStopAllBtn.MouseButton1Click:Connect(function()
 end)
 
 F.addConn(S.UIS.InputBegan:Connect(function(input, gp)
-	if state.unloaded or not state.authenticated or state.posSendingKey then return end
+	if state.unloaded or not state.authenticated then return end
 
 	if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
 		local kc = input.KeyCode
 
-		-- POS profile hotkey capture (Escape properly clears to nil)
+		-- FIXED POS profile hotkey capture (Escape properly clears to nil)
 		if state.posBindTarget then
 			if kc == Enum.KeyCode.Escape then
 				state.posBindTarget.key = nil
@@ -5610,7 +5022,7 @@ F.addConn(S.UIS.InputBegan:Connect(function(input, gp)
 			return
 		end
 
-		-- Global & macro hotkey capture (Escape cancels cleanly)
+		-- FIXED global & macro hotkey capture (Escape cancels cleanly)
 		if state.bindingTarget then
 			local tgt = state.bindingTarget
 			state.bindingTarget = nil
@@ -5714,7 +5126,7 @@ F.addConn(S.UIS.InputBegan:Connect(function(input, gp)
 			local now = os.clock()
 			local btn = isR and 1 or 0
 			state.pendingEvents[#state.pendingEvents + 1] = {
-				type = "Mouse", button = btn, x = mouse.X, y = mouse.Y + getGuiInsetY(), isDown = true, delay = now - state.lastEventTime
+				type = "Mouse", button = btn, x = mouse.X, y = mouse.Y, isDown = true, delay = now - state.lastEventTime
 			}
 			state.lastEventTime = now
 			state.recordedHeldMouse[btn] = true
@@ -5724,7 +5136,7 @@ F.addConn(S.UIS.InputBegan:Connect(function(input, gp)
 end))
 
 F.addConn(S.UIS.InputEnded:Connect(function(input)
-	if state.unloaded or not state.isRecording or state.isPaused or state.posSendingKey then return end
+	if state.unloaded or not state.isRecording or state.isPaused then return end
 	if input.UserInputType == Enum.UserInputType.Keyboard and state.recordedHeldKeys[input.KeyCode] then
 		local now = os.clock()
 		state.pendingEvents[#state.pendingEvents + 1] = {
@@ -5736,7 +5148,7 @@ F.addConn(S.UIS.InputEnded:Connect(function(input)
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and state.recordedHeldMouse[0] then
 		local now = os.clock()
 		state.pendingEvents[#state.pendingEvents + 1] = {
-			type = "Mouse", button = 0, x = mouse.X, y = mouse.Y + getGuiInsetY(), isDown = false, delay = now - state.lastEventTime
+			type = "Mouse", button = 0, x = mouse.X, y = mouse.Y, isDown = false, delay = now - state.lastEventTime
 		}
 		state.lastEventTime = now
 		state.recordedHeldMouse[0] = nil
@@ -5744,7 +5156,7 @@ F.addConn(S.UIS.InputEnded:Connect(function(input)
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 and state.recordedHeldMouse[1] then
 		local now = os.clock()
 		state.pendingEvents[#state.pendingEvents + 1] = {
-			type = "Mouse", button = 1, x = mouse.X, y = mouse.Y + getGuiInsetY(), isDown = false, delay = now - state.lastEventTime
+			type = "Mouse", button = 1, x = mouse.X, y = mouse.Y, isDown = false, delay = now - state.lastEventTime
 		}
 		state.lastEventTime = now
 		state.recordedHeldMouse[1] = nil
@@ -5761,7 +5173,6 @@ function F.unloadScript()
 	F.stopAllMacros()
 	F.releaseAllPosKeys()
 	if F.cleanupAutoJoinConns then pcall(F.cleanupAutoJoinConns) end
-	if F.cleanupAdDeclineConns then pcall(F.cleanupAdDeclineConns) end
 	if state.zoneVisualFolder and state.zoneVisualFolder.Parent then
 		pcall(function() state.zoneVisualFolder:Destroy() end)
 	end
@@ -5783,7 +5194,7 @@ local lastSlowTick = 0
 F.addConn(S.Run.RenderStepped:Connect(function(dt)
 	if state.unloaded then return end
 
-	if settings.glowingBorder and not settings.fpsOptimized and not settings.removeStackedBorders and UI.MainFrame.Visible then
+	if settings.glowingBorder and not settings.fpsOptimized and UI.MainFrame.Visible then
 		state.borderAngle = (state.borderAngle + (dt * 42)) % 360
 		UI.BorderGradient.Rotation = state.borderAngle
 		for _, g in ipairs(UI.bloomGradients) do
@@ -5815,7 +5226,6 @@ F.addConn(S.Run.RenderStepped:Connect(function(dt)
 			end)
 			pcall(F.stepZones)
 			pcall(F.stepAutoJoin)
-			pcall(F.stepAdDecline)
 			if UI.DebugStatsLbl and state.activeTab == "debug" then
 				local pCount = 0
 				for _ in pairs(state.profiles) do pCount += 1 end
@@ -5837,7 +5247,6 @@ F.showPasswordGate(function()
 	F.rebuildZoneVisuals()
 	F.updateResizeHandlesVisibility()
 	if settings.autoJoinEnabled then F.ensureAutoJoinCache() end
-	if F.ensureAdDeclineCache then F.ensureAdDeclineCache() end
 	F.setActiveTab("main", true)
 	UI.MainFrame.Visible = true
 	if settings.fpsOptimized then
